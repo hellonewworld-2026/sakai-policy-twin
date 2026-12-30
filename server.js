@@ -8,7 +8,7 @@ const distDir = path.join(__dirname, 'dist');
 const port = Number(process.env.PORT || 8080);
 const host = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
 
-const MIME: Record<string, string> = {
+const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',

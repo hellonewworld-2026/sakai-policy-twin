@@ -71,3 +71,9 @@ input[type="range"].policy-slider::-moz-range-thumb {
 .safe-pb {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+@media (max-width: 639px) {
+  .maplibregl-ctrl-top-right {
+    top: 64px !important;
+  }
+}

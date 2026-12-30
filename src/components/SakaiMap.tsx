@@ -2,8 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import { GeoJsonLayer } from '@deck.gl/layers';
-import { Box, ExternalLink, Layers, MapPin, Play, School } from 'lucide-react';
-import { TIMELINE } from '../data/wardsData';
+import { Box, ExternalLink, Layers, MapPin, School } from 'lucide-react';
 import { useSimulationStore } from '../store/useSimulationStore';
 import type { MapLayer, WardId } from '../types/simulation';
 
@@ -69,11 +68,7 @@ export const SakaiMap: React.FC = () => {
     setUseAerial,
     selectWard,
     selectDistrict,
-    advanceStep,
   } = useSimulationStore();
-
-  const isEnd = sim.stepIdx >= TIMELINE.length - 1;
-  const nextDt = isEnd ? 0 : TIMELINE[sim.stepIdx + 1] - sim.year;
 
   // Detect low-memory mobile devices and auto-disable heavy 3D
   useEffect(() => {
@@ -583,16 +578,6 @@ export const SakaiMap: React.FC = () => {
         </div>
       )}
 
-      {/* Mobile Primary CTA: 次期へ進む */}
-      <button
-        type="button"
-        onClick={advanceStep}
-        disabled={isEnd}
-        className="sm:hidden fixed right-3 bottom-24 z-20 inline-flex items-center gap-1.5 rounded-full bg-teal-700 px-4 py-3 text-xs font-bold text-white shadow-xl hover:bg-teal-800 disabled:opacity-50 min-h-[44px]"
-      >
-        <Play className="w-3.5 h-3.5 fill-current" />
-        {isEnd ? '2050年到達' : `次期へ (+${nextDt}年)`}
-      </button>
     </div>
   );
 };

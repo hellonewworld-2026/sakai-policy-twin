@@ -10,7 +10,8 @@ import {
   CategoryScale,
   Tooltip,
 } from 'chart.js';
-import { Activity, Clock, GitBranch } from 'lucide-react';
+import { Activity, Award, CheckCircle2, Clock, GitBranch } from 'lucide-react';
+import { MISSIONS } from '../data/wardsData';
 import { useSimulationStore } from '../store/useSimulationStore';
 
 Chart.register(
@@ -186,6 +187,42 @@ export const CausalMapPanel: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      {/* Mayor Missions */}
+      <div>
+        <h3 className="text-xs font-bold text-slate-800 flex items-center gap-1.5 mb-2">
+          <Award className="w-3.5 h-3.5 text-amber-600" />
+          市長公約ミッション ({sim.completedMissions.length}/{MISSIONS.length})
+        </h3>
+        <div className="space-y-1.5">
+          {MISSIONS.map((m) => {
+            const done = sim.completedMissions.includes(m.id);
+            return (
+              <div
+                key={m.id}
+                className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs ${
+                  done
+                    ? 'border-teal-600 bg-teal-50 text-teal-950'
+                    : 'border-slate-200 bg-white text-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <CheckCircle2
+                    className={`w-4 h-4 shrink-0 ${done ? 'text-teal-600' : 'text-slate-300'}`}
+                  />
+                  <div className="min-w-0">
+                    <div className="font-bold truncate">{m.title}</div>
+                    <div className="text-[10.5px] text-slate-500 truncate">{m.desc}</div>
+                  </div>
+                </div>
+                <span className="font-mono-num text-[10.5px] font-bold text-amber-700 shrink-0">
+                  +{m.rewardReserve}億
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       <div>
         <h3 className="text-xs font-bold text-slate-800 flex items-center gap-1.5 mb-2">
           <GitBranch className="w-3.5 h-3.5 text-teal-700" />

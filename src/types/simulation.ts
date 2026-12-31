@@ -3,6 +3,7 @@ export type WardId = 'sakai' | 'kita' | 'nishi' | 'minami' | 'naka' | 'higashi' 
 export type AreaFocus = 'balanced' | 'sakai' | 'minami' | 'kita' | 'industry';
 export type MapLayer = 'econ' | 'pop' | 'health' | 'infra';
 export type MapGranularity = 'wards' | 'districts';
+export type MayorRank = 'S' | 'A' | 'B' | 'C' | 'D';
 
 export interface BudgetAllocation {
   child: number;    // 子育て・教育・若年居住 (20〜240億円)
@@ -60,6 +61,7 @@ export interface HistoryPoint {
   taxRev: number;
   socialCost: number;
   durability: number;
+  approval: number;
 }
 
 export interface PolicyEvent {
@@ -76,6 +78,14 @@ export interface PolicyEvent {
   }[];
 }
 
+export interface Mission {
+  id: string;
+  title: string;
+  desc: string;
+  rewardReserve: number;
+  check: (state: SimulationState) => boolean;
+}
+
 export interface SimulationState {
   stepIdx: number;              // 0..14 (TIMELINE: 2026..2035[1yr], 2038..2050[3yr])
   year: number;
@@ -88,6 +98,10 @@ export interface SimulationState {
   taxRev: number;               // 市税収入 (初期 1,675億円)
   socialCost: number;           // 社会保障・介護費圧力 (初期 971億円)
   durability: number;           // 防災・インフラ耐久指数 (0〜100)
+  approval: number;             // 市民支持率 (0〜100%)
+  rank: MayorRank;              // 市長評価ランク (S/A/B/C/D)
+  ticker: string[];             // SimCity風 市政ニュースティッカー
+  completedMissions: string[];  // 達成済みミッションID
   alloc: BudgetAllocation;
   focus: AreaFocus;
   specials: Record<string, boolean>;

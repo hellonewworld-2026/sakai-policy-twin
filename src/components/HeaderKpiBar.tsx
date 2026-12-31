@@ -77,8 +77,17 @@ export const HeaderKpiBar: React.FC = () => {
 
           <div className="h-7 w-px bg-slate-200 mx-1 hidden lg:block" />
 
-          {/* 6 Key Metrics */}
+          {/* 6 Key Metrics + Mayor Rank */}
           <div className="hidden lg:flex items-center gap-4">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 text-white shrink-0">
+              <span className="text-[10px] text-slate-300 font-bold">評価</span>
+              <span className="font-mono-num text-base font-extrabold text-amber-400 leading-none">
+                {sim.rank}
+              </span>
+              <span className="font-mono-num text-[11px] text-teal-300 font-bold">
+                {sim.approval}%
+              </span>
+            </div>
             <KpiChip
               label="年度"
               value={`${sim.year}年度`}
@@ -184,24 +193,37 @@ export const HeaderKpiBar: React.FC = () => {
         </div>
       </header>
 
+      {/* SimCity News Ticker (Desktop) */}
+      <div className="hidden sm:flex items-center gap-2 bg-slate-900 text-slate-100 px-4 py-1 text-xs shrink-0 overflow-hidden">
+        <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-extrabold text-[10px] shrink-0">
+          市政ニュース
+        </span>
+        <span className="truncate font-medium">
+          {sim.ticker[0]}
+        </span>
+        <span className="ml-auto text-[11px] text-teal-300 font-mono-num shrink-0">
+          達成公約: {sim.completedMissions.length}/5
+        </span>
+      </div>
+
       {/* Mobile Compact KPI Pill (<= 639px) */}
       <div className="sm:hidden fixed top-2.5 inset-x-2.5 z-30 pointer-events-none">
-        <div className="pointer-events-auto bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl shadow-lg px-3 py-2">
+        <div className="pointer-events-auto bg-white/95 backdrop-blur-md border border-slate-300 rounded-2xl shadow-lg px-3 py-1.5">
           <button
             type="button"
             onClick={toggleKpiExpanded}
             className="w-full flex items-center justify-between gap-2 text-left min-h-[36px]"
             aria-expanded={kpiExpanded}
           >
-            <div className="flex items-center gap-2.5 overflow-hidden">
-              <span className="px-2 py-0.5 rounded-md bg-teal-700 text-white font-mono-num text-xs font-bold shrink-0">
+            <div className="flex items-center gap-2 overflow-hidden">
+              <span className="px-2 py-0.5 rounded-md bg-slate-900 text-amber-400 font-mono-num text-xs font-extrabold shrink-0">
+                {sim.rank} {sim.approval}%
+              </span>
+              <span className="px-1.5 py-0.5 rounded bg-teal-700 text-white font-mono-num text-xs font-bold shrink-0">
                 {sim.year}
               </span>
               <span className="font-mono-num text-xs font-bold text-slate-900 truncate">
-                {(sim.pop / 10000).toFixed(1)}万人
-              </span>
-              <span className="font-mono-num text-xs font-semibold text-teal-800 shrink-0">
-                出生{sim.tfr.toFixed(2)}
+                {(sim.pop / 10000).toFixed(1)}万
               </span>
               <span
                 className={`font-mono-num text-xs font-semibold shrink-0 ${

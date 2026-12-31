@@ -1,4 +1,42 @@
-import type { AreaFocus, BudgetAllocation, PolicyEvent, WardId, WardState } from '../types/simulation';
+import type { AreaFocus, BudgetAllocation, Mission, PolicyEvent, WardId, WardState } from '../types/simulation';
+
+export const MISSIONS: Mission[] = [
+  {
+    id: 'm_tfr_135',
+    title: '子育て安心都市',
+    desc: '合計特殊出生率 1.35 以上を達成',
+    rewardReserve: 20,
+    check: (s) => s.tfr >= 1.35,
+  },
+  {
+    id: 'm_hle_75',
+    title: '健康長寿トップランナー',
+    desc: '平均健康寿命 75.0歳 以上を達成',
+    rewardReserve: 20,
+    check: (s) => s.hle >= 75.0,
+  },
+  {
+    id: 'm_val_577',
+    title: '基本計画2030 付加価値目標',
+    desc: '1人当たり付加価値額 577万円 以上を達成',
+    rewardReserve: 25,
+    check: (s) => s.val >= 577,
+  },
+  {
+    id: 'm_infra_82',
+    title: '強靭レジリエンス都市',
+    desc: '防災・インフラ耐久指数 82pt 以上を達成',
+    rewardReserve: 15,
+    check: (s) => s.durability >= 82,
+  },
+  {
+    id: 'm_pop_760k',
+    title: '人口減少への防波堤',
+    desc: '2040年以降も総人口 75万人 以上を維持',
+    rewardReserve: 30,
+    check: (s) => s.year >= 2041 && s.pop >= 750000,
+  },
+];
 
 export const TIMELINE: readonly number[] = [
   2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035, 2038, 2041, 2044, 2047, 2050,

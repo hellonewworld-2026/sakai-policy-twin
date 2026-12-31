@@ -1,37 +1,31 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import { MapboxOverlay } from '@deck.gl/mapbox';
-import { GeoJsonLayer } from '@deck.gl/layers';
+import { ColumnLayer, GeoJsonLayer, TextLayer } from '@deck.gl/layers';
 import { Box, ExternalLink, Layers, MapPin, School } from 'lucide-react';
 import { useSimulationStore } from '../store/useSimulationStore';
 import type { MapLayer, WardId } from '../types/simulation';
 
-const LAYER_LABELS: Record<MapLayer, { title: string; unit: string; legendLow: string; legendHigh: string }> = {
-  econ: {
-    title: '民間投資・経済活力',
-    unit: '億円',
-    legendLow: '低（10億〜）',
-    legendHigh: '高（70億〜）',
-  },
-  pop: {
-    title: '人口動態（基準比）',
-    unit: '%',
-    legendLow: '減少傾向',
-    legendHigh: '維持・増加',
-  },
-  health: {
-    title: '健康寿命・高齢化',
-    unit: '歳 / %',
-    legendLow: '要予防（高齢化高）',
-    legendHigh: '健康長寿・若年層多',
-  },
-  infra: {
-    title: '防災・インフラ耐久',
-    unit: 'pt',
-    legendLow: '更新急務 (<70)',
-    legendHigh: '高耐久 (80+)',
-  },
+const LAYER_LABELS: Record<MapLayer, { title: string; legendLow: string; legendHigh: string }> = {
+  econ: { title: '商業・民間投資（青いビル群が成長）', legendLow: '低', legendHigh: '高成長' },
+  pop: { title: '居住人口動態（緑・ティール住宅街）', legendLow: '減少', legendHigh: '維持・増' },
+  health: { title: '健康長寿・医療福祉', legendLow: '要予防', legendHigh: '健康長寿' },
+  infra: { title: '防災・インフラ耐久', legendLow: '老朽化', legendHigh: '高耐久' },
 };
+
+interface SimBuilding {
+  position: [number, number];
+  wardId: WardId;
+  zone: 'R' | 'C' | 'I' | 'P' | 'L'; // Residential, Commercial, Industrial, Park, Landmark
+  baseHeight: number;
+  label?: string;
+}
+
+// Deterministic pseudo-random helper for SimCity-style 2.5D block layout per ward
+function seededOffset(seed: number): number {
+  const x = Math.sin(seed * 9301 + 49297) * 233280;
+  return x - Math.floor(x);
+}
 
 function interpolateColor(t: number, palette: [number, number, number][]): [number, number, number, number] {
   const clamped = Math.max(0, Math.min(1, t));
@@ -39,10 +33,12 @@ function interpolateColor(t: number, palette: [number, number, number][]): [numb
   const lo = Math.floor(idx);
   const hi = Math.min(palette.length - 1, lo + 1);
   const f = idx - lo;
-  const r = Math.round(palette[lo][0] + (palette[hi][0] - palette[lo][0]) * f);
-  const g = Math.round(palette[lo][1] + (palette[hi][1] - palette[lo][1]) * f);
-  const b = Math.round(palette[lo][2] + (palette[hi][2] - palette[lo][2]) * f);
-  return [r, g, b, 195];
+  return [
+    Math.round(palette[lo][0] + (palette[hi][0] - palette[lo][0]) * f),
+    Math.round(palette[lo][1] + (palette[hi][1] - palette[lo][1]) * f),
+    Math.round(palette[lo][2] + (palette[hi][2] - palette[lo][2]) * f),
+    220,
+  ];
 }
 
 export const SakaiMap: React.FC = () => {
@@ -52,7 +48,6 @@ export const SakaiMap: React.FC = () => {
 
   const [wardsGeo, setWardsGeo] = useState<GeoJSON.FeatureCollection | null>(null);
   const [districtsGeo, setDistrictsGeo] = useState<GeoJSON.FeatureCollection | null>(null);
-  const [isLowMemory, setIsLowMemory] = useState(false);
 
   const {
     sim,
@@ -70,14 +65,9 @@ export const SakaiMap: React.FC = () => {
     selectDistrict,
   } = useSimulationStore();
 
-  // Detect low-memory mobile devices and auto-disable heavy 3D
+  // Default to 2.5D isometric view on BOTH PC and Mobile
   useEffect(() => {
-    const nav = navigator as Navigator & { deviceMemory?: number };
-    const lowMem = (nav.deviceMemory !== undefined && nav.deviceMemory <= 2) || window.innerWidth < 640;
-    setIsLowMemory(lowMem);
-    if (lowMem) {
-      setUse3DBuildings(false);
-    }
+    setUse3DBuildings(true);
   }, [setUse3DBuildings]);
 
   // Fetch grounded GeoJSON datasets
@@ -93,7 +83,7 @@ export const SakaiMap: React.FC = () => {
       .catch(() => {});
   }, []);
 
-  // Initialize MapLibre + deck.gl overlay
+  // Initialize MapLibre with clean SimCity-friendly water/land contrast
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
@@ -117,23 +107,30 @@ export const SakaiMap: React.FC = () => {
         },
         layers: [
           {
+            id: 'sim-ocean-bg',
+            type: 'background',
+            paint: { 'background-color': '#38BDF8' },
+          },
+          {
             id: 'base-pale',
             type: 'raster',
             source: 'gsi_pale',
+            paint: { 'raster-opacity': 0.55, 'raster-saturation': -0.2 },
             layout: { visibility: 'visible' },
           },
           {
             id: 'base-photo',
             type: 'raster',
             source: 'gsi_photo',
+            paint: { 'raster-opacity': 0.85 },
             layout: { visibility: 'none' },
           },
         ],
       },
-      center: [135.485, 34.535],
-      zoom: window.innerWidth < 640 ? 10.6 : 11.4,
-      pitch: window.innerWidth < 640 ? 0 : 38,
-      bearing: -10,
+      center: [135.495, 34.536],
+      zoom: window.innerWidth < 640 ? 10.9 : 11.6,
+      pitch: 46,
+      bearing: -18,
       attributionControl: false,
     });
 
@@ -153,7 +150,6 @@ export const SakaiMap: React.FC = () => {
     };
   }, []);
 
-  // Toggle Aerial vs Pale basemap & 3D pitch
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.isStyleLoaded()) return;
@@ -161,88 +157,133 @@ export const SakaiMap: React.FC = () => {
       map.setLayoutProperty('base-pale', 'visibility', useAerial ? 'none' : 'visible');
       map.setLayoutProperty('base-photo', 'visibility', useAerial ? 'visible' : 'none');
     } catch {
-      // style not ready yet
+      // ignore
     }
   }, [useAerial]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    map.easeTo({ pitch: use3DBuildings ? 42 : 0, duration: 450 });
+    map.easeTo({ pitch: use3DBuildings ? 46 : 0, bearing: use3DBuildings ? -18 : 0, duration: 450 });
   }, [use3DBuildings]);
 
-  // Center map on selected ward with mobile upper-half offset
+  // Center map on selected ward
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !selectedWardId) return;
     const w = sim.wards.find((x) => x.id === selectedWardId);
     if (!w) return;
     const isMobile = window.innerWidth < 640;
-    const offsetY = isMobile ? -Math.round(window.innerHeight * 0.18) : 0;
     map.easeTo({
       center: [w.lng, w.lat],
-      zoom: mapGranularity === 'districts' ? 12.6 : 12.1,
-      offset: [0, offsetY],
+      zoom: mapGranularity === 'districts' ? 12.6 : 12.2,
+      offset: [0, isMobile ? -40 : 0],
       duration: 500,
     });
   }, [selectedWardId, mapGranularity, sim.wards]);
 
-  // Build deck.gl layers
+  // Generate SimCity-style 2.5D procedural city blocks inside each ward
+  const simBuildings = useMemo<SimBuilding[]>(() => {
+    const list: SimBuilding[] = [];
+    sim.wards.forEach((w, wIdx) => {
+      // 18 square 2.5D blocks per ward (R, C, I, P zones)
+      const count = 18;
+      for (let i = 0; i < count; i++) {
+        const seed = wIdx * 100 + i;
+        const dx = (seededOffset(seed) - 0.5) * 0.026;
+        const dy = (seededOffset(seed + 50) - 0.5) * 0.022;
+        const zoneRoll = seededOffset(seed + 13);
+        const zone: SimBuilding['zone'] =
+          w.id === 'sakai' && i < 6
+            ? 'C'
+            : w.id === 'nishi' && i < 6
+            ? 'I'
+            : zoneRoll < 0.45
+            ? 'R'
+            : zoneRoll < 0.72
+            ? 'C'
+            : zoneRoll < 0.88
+            ? 'I'
+            : 'P';
+        list.push({
+          position: [w.lng + dx, w.lat + dy],
+          wardId: w.id,
+          zone,
+          baseHeight: 80 + seededOffset(seed + 29) * 260,
+        });
+      }
+    });
+
+    // Special Landmark Towers (SimCity Rewards / Landmarks)
+    if (sim.specials.mozu_night_tourism) {
+      list.push({ position: [135.4875, 34.5545], wardId: 'sakai', zone: 'L', baseHeight: 750, label: '百舌鳥古墳' });
+    }
+    if (sim.specials.deregulation_maas) {
+      list.push({ position: [135.4828, 34.5735], wardId: 'sakai', zone: 'L', baseHeight: 950, label: '堺東MaaS' });
+    }
+    if (sim.specials.senboku_renewal) {
+      list.push({ position: [135.505, 34.482], wardId: 'minami', zone: 'L', baseHeight: 820, label: '泉北再生' });
+    }
+    if (sim.specials.bay_carbon_neutral) {
+      list.push({ position: [135.432, 34.545], wardId: 'nishi', zone: 'L', baseHeight: 860, label: '臨海DX' });
+    }
+
+    return list;
+  }, [sim.wards, sim.specials]);
+
+  // Build deck.gl 2.5D SimCity layers
   const deckLayers = useMemo(() => {
     const layers = [];
     const wardMap = new Map(sim.wards.map((w) => [w.id, w]));
 
+    // Vibrant SimCity-style zone colors
     const colorPalette: [number, number, number][] =
       mapLayer === 'econ'
         ? [
-            [219, 234, 254],
-            [59, 130, 246],
-            [29, 78, 216],
+            [187, 247, 208],
+            [96, 165, 250],
+            [37, 99, 235],
           ]
         : mapLayer === 'pop'
         ? [
-            [254, 226, 226],
-            [254, 243, 199],
-            [15, 118, 110],
+            [254, 215, 170],
+            [134, 239, 172],
+            [16, 185, 129],
           ]
         : mapLayer === 'health'
         ? [
-            [254, 240, 138],
-            [45, 212, 191],
-            [15, 118, 110],
+            [253, 230, 138],
+            [94, 234, 212],
+            [13, 148, 136],
           ]
         : [
-            [254, 215, 170],
-            [148, 163, 184],
-            [51, 65, 85],
+            [252, 165, 165],
+            [253, 224, 71],
+            [56, 189, 248],
           ];
 
+    // 1. Ward Terrain Slabs (2.5D Diorama Base)
     if (mapGranularity === 'wards' && wardsGeo) {
       layers.push(
         new GeoJsonLayer({
-          id: 'sakai-wards-layer',
+          id: 'sakai-wards-slab',
           data: wardsGeo,
           pickable: true,
           stroked: true,
           filled: true,
           extruded: use3DBuildings,
-          wireframe: true,
-          lineWidthMinPixels: 2,
+          lineWidthMinPixels: 2.5,
           getLineColor: (f: GeoJSON.Feature) => {
             const id = f.properties?.id as WardId;
-            return id === selectedWardId ? [17, 24, 39, 255] : [255, 255, 255, 220];
-          },
-          getLineWidth: (f: GeoJSON.Feature) => {
-            const id = f.properties?.id as WardId;
-            return id === selectedWardId ? 4 : 1.5;
+            return id === selectedWardId ? [250, 204, 21, 255] : [15, 23, 42, 210];
           },
           getFillColor: (f: GeoJSON.Feature) => {
             const id = f.properties?.id as WardId;
             const w = wardMap.get(id);
-            if (!w) return [203, 213, 225, 180];
+            if (!w) return [187, 247, 208, 200];
             let norm = 0.5;
             if (mapLayer === 'econ') norm = (w.priv - 12) / 70;
-            else if (mapLayer === 'pop') norm = ((w.pop - w.initPop) / w.initPop + 0.15) / 0.25;
+            else if (mapLayer === 'pop') norm = ((w.pop - w.initPop) / w.initPop + 0.12) / 0.22;
             else if (mapLayer === 'health') norm = (w.hle - 72.5) / 4.5;
             else if (mapLayer === 'infra') norm = (w.durability - 55) / 35;
             return interpolateColor(norm, colorPalette);
@@ -250,18 +291,12 @@ export const SakaiMap: React.FC = () => {
           getElevation: (f: GeoJSON.Feature) => {
             if (!use3DBuildings) return 0;
             const id = f.properties?.id as WardId;
-            const w = wardMap.get(id);
-            if (!w) return 100;
-            if (mapLayer === 'econ') return w.priv * 24;
-            if (mapLayer === 'pop') return (w.pop / 1000) * 10;
-            if (mapLayer === 'health') return (w.hle - 70) * 260;
-            return w.durability * 18;
+            return id === selectedWardId ? 140 : 60;
           },
           updateTriggers: {
             getFillColor: [sim.wards, mapLayer],
-            getElevation: [sim.wards, mapLayer, use3DBuildings],
+            getElevation: [selectedWardId, use3DBuildings],
             getLineColor: [selectedWardId],
-            getLineWidth: [selectedWardId],
           },
           onClick: (info: { object?: GeoJSON.Feature }) => {
             const id = info.object?.properties?.id as WardId | undefined;
@@ -271,6 +306,7 @@ export const SakaiMap: React.FC = () => {
       );
     }
 
+    // 2. 92 School Districts Layer
     if (mapGranularity === 'districts' && districtsGeo) {
       layers.push(
         new GeoJsonLayer({
@@ -280,9 +316,9 @@ export const SakaiMap: React.FC = () => {
           stroked: true,
           filled: true,
           extruded: use3DBuildings,
-          lineWidthMinPixels: 1,
+          lineWidthMinPixels: 1.2,
           getLineColor: (f: GeoJSON.Feature) =>
-            f.properties?.id === selectedDistrict?.id ? [17, 24, 39, 255] : [255, 255, 255, 190],
+            f.properties?.id === selectedDistrict?.id ? [250, 204, 21, 255] : [15, 23, 42, 160],
           getFillColor: (f: GeoJSON.Feature) => {
             const p = f.properties ?? {};
             const wardState = wardMap.get(p.wardId as WardId);
@@ -297,7 +333,7 @@ export const SakaiMap: React.FC = () => {
           getElevation: (f: GeoJSON.Feature) => {
             if (!use3DBuildings) return 0;
             const p = f.properties ?? {};
-            return Math.min(1800, (p.pop ?? 3000) * 0.08);
+            return Math.min(1200, (p.pop ?? 3000) * 0.06);
           },
           updateTriggers: {
             getFillColor: [sim.wards, mapLayer],
@@ -330,14 +366,79 @@ export const SakaiMap: React.FC = () => {
       );
     }
 
+    // 3. SNES SimCity-style 2.5D Isometric Buildings (Square Columns!)
+    if (use3DBuildings && mapGranularity === 'wards') {
+      layers.push(
+        new ColumnLayer<SimBuilding>({
+          id: 'simcity-25d-buildings',
+          data: simBuildings,
+          diskResolution: 4, // Square SimCity-style pixel blocks!
+          angle: 45,
+          radius: 145,
+          extruded: true,
+          pickable: true,
+          elevationScale: 1,
+          getPosition: (d) => d.position,
+          getFillColor: (d) => {
+            if (d.zone === 'L') return [250, 204, 21, 255]; // Gold Landmark
+            if (d.zone === 'C') return [37, 99, 235, 240];  // SimCity Commercial Blue
+            if (d.zone === 'I') return [245, 158, 11, 235]; // SimCity Industrial Amber
+            if (d.zone === 'P') return [22, 163, 74, 235];  // SimCity Park Green
+            return [20, 184, 166, 235];                     // SimCity Residential Teal/Green
+          },
+          getElevation: (d) => {
+            const w = wardMap.get(d.wardId);
+            if (!w) return d.baseHeight;
+            const econScale = 0.7 + (w.priv / 45) * 0.9;
+            const popScale = 0.65 + (w.pop / w.initPop) * 0.5;
+            if (d.zone === 'L') return d.baseHeight;
+            if (d.zone === 'P') return 65;
+            if (d.zone === 'C') return Math.round(d.baseHeight * econScale * 1.45);
+            return Math.round(d.baseHeight * popScale);
+          },
+          updateTriggers: {
+            getElevation: [sim.wards, sim.specials],
+          },
+          onClick: (info: { object?: SimBuilding }) => {
+            if (info.object?.wardId) selectWard(info.object.wardId);
+          },
+        })
+      );
+    }
+
+    // 4. Always-Readable Ward Labels on Map
+    layers.push(
+      new TextLayer({
+        id: 'ward-labels-layer',
+        data: sim.wards,
+        pickable: true,
+        getPosition: (w) => [w.lng, w.lat, use3DBuildings ? 520 : 10],
+        getText: (w) => `${w.name}\n${(w.pop / 10000).toFixed(1)}万人`,
+        getSize: 13,
+        getColor: [15, 23, 42, 255],
+        getBackgroundColor: [255, 255, 255, 230],
+        background: true,
+        backgroundPadding: [6, 3],
+        fontWeight: 700,
+        fontFamily: 'Noto Sans JP, sans-serif',
+        getTextAnchor: 'middle',
+        getAlignmentBaseline: 'center',
+        onClick: (info: { object?: { id: WardId } }) => {
+          if (info.object?.id) selectWard(info.object.id);
+        },
+      })
+    );
+
     return layers;
   }, [
     wardsGeo,
     districtsGeo,
+    simBuildings,
     mapGranularity,
     mapLayer,
     use3DBuildings,
     sim.wards,
+    sim.specials,
     selectedWardId,
     selectedDistrict,
     selectWard,
@@ -352,20 +453,17 @@ export const SakaiMap: React.FC = () => {
   const layerMeta = LAYER_LABELS[mapLayer];
 
   return (
-    <div className="relative w-full h-full bg-slate-100 overflow-hidden">
-      <div ref={containerRef} className="w-full h-full" aria-label="堺市 3D・校区別政策地図" />
+    <div className="relative w-full h-full bg-sky-400 overflow-hidden">
+      <div ref={containerRef} className="w-full h-full" aria-label="堺市 2.5D政策シミュレーター地図" />
 
       {/* Map Controls Top-Left */}
-      <div className="absolute top-16 sm:top-3 left-3 z-10 flex flex-col gap-2 max-w-[calc(100vw-24px)] sm:max-w-xs">
-        {/* Granularity & 3D/Aerial Toggles */}
-        <div className="flex flex-wrap items-center gap-1.5 bg-white/95 backdrop-blur-md p-1.5 rounded-xl shadow-md border border-slate-200">
+      <div className="absolute top-16 sm:top-3 left-2.5 sm:left-3 z-10 flex flex-col gap-1.5 max-w-[calc(100vw-60px)] sm:max-w-xs">
+        <div className="flex flex-wrap items-center gap-1 bg-white/95 backdrop-blur-md p-1 rounded-xl shadow-md border border-slate-300">
           <button
             type="button"
             onClick={() => setMapGranularity('wards')}
             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-              mapGranularity === 'wards'
-                ? 'bg-teal-700 text-white'
-                : 'text-slate-700 hover:bg-slate-100'
+              mapGranularity === 'wards' ? 'bg-teal-700 text-white' : 'text-slate-700 hover:bg-slate-100'
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
@@ -375,81 +473,66 @@ export const SakaiMap: React.FC = () => {
             type="button"
             onClick={() => setMapGranularity('districts')}
             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-              mapGranularity === 'districts'
-                ? 'bg-teal-700 text-white'
-                : 'text-slate-700 hover:bg-slate-100'
+              mapGranularity === 'districts' ? 'bg-teal-700 text-white' : 'text-slate-700 hover:bg-slate-100'
             }`}
           >
             <School className="w-3.5 h-3.5" />
-            92小学校区
+            92校区
           </button>
           <div className="h-4 w-px bg-slate-200 mx-0.5" />
           <button
             type="button"
             onClick={() => setUse3DBuildings(!use3DBuildings)}
-            className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
               use3DBuildings ? 'bg-blue-700 text-white' : 'text-slate-600 hover:bg-slate-100'
             }`}
-            title={isLowMemory ? 'モバイル省メモリモード中（2.5D切替可）' : '2.5D/3D立体表示切替'}
           >
             <Box className="w-3.5 h-3.5" />
-            3D
+            2.5D
           </button>
           <button
             type="button"
             onClick={() => setUseAerial(!useAerial)}
-            className={`px-2 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+            className={`px-2 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
               useAerial ? 'bg-slate-800 text-white' : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
-            航空写真
+            航空
           </button>
         </div>
 
         {/* Layer Selector */}
-        <div className="flex flex-wrap gap-1 bg-white/95 backdrop-blur-md p-1.5 rounded-xl shadow-md border border-slate-200">
+        <div className="flex flex-wrap gap-1 bg-white/95 backdrop-blur-md p-1 rounded-xl shadow-md border border-slate-300">
           {(Object.keys(LAYER_LABELS) as MapLayer[]).map((l) => (
             <button
               key={l}
               type="button"
               onClick={() => setMapLayer(l)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
-                mapLayer === l
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:bg-slate-100'
+              className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                mapLayer === l ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
-              {l === 'econ' ? '民間投資' : l === 'pop' ? '人口動態' : l === 'health' ? '健康長寿' : '防災耐久'}
+              {l === 'econ' ? '商業・投資' : l === 'pop' ? '人口' : l === 'health' ? '健康' : '防災'}
             </button>
           ))}
         </div>
 
-        {/* Accessible Legend */}
-        <div className="hidden sm:block bg-white/90 backdrop-blur-md px-3 py-2 rounded-xl shadow border border-slate-200 text-[11px]">
+        {/* SimCity Zone Legend (Desktop) */}
+        <div className="hidden sm:block bg-white/92 backdrop-blur-md px-3 py-2 rounded-xl shadow border border-slate-300 text-[11px]">
           <div className="font-bold text-slate-800 mb-1">{layerMeta.title}</div>
-          <div className="flex items-center gap-2">
-            <span className="text-slate-500">{layerMeta.legendLow}</span>
-            <div
-              className="h-2 flex-1 rounded-full"
-              style={{
-                background:
-                  mapLayer === 'econ'
-                    ? 'linear-gradient(90deg, #DBEAFE, #3B82F6, #1D4ED8)'
-                    : mapLayer === 'pop'
-                    ? 'linear-gradient(90deg, #FEE2E2, #FEF3C7, #0F766E)'
-                    : mapLayer === 'health'
-                    ? 'linear-gradient(90deg, #FEF08A, #2DD4BF, #0F766E)'
-                    : 'linear-gradient(90deg, #FED7AA, #94A3B8, #334155)',
-              }}
-            />
-            <span className="text-slate-500">{layerMeta.legendHigh}</span>
+          <div className="flex items-center gap-2 text-[10px] font-semibold text-slate-700">
+            <span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 inline-block bg-teal-500 rounded-xs" />住宅</span>
+            <span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 inline-block bg-blue-600 rounded-xs" />商業</span>
+            <span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 inline-block bg-amber-500 rounded-xs" />産業</span>
+            <span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 inline-block bg-green-600 rounded-xs" />公園</span>
+            <span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 inline-block bg-yellow-400 rounded-xs" />特区</span>
           </div>
         </div>
       </div>
 
       {/* Selected Ward / District Floating Card */}
       {(selectedDistrict || activeWard) && (
-        <div className="hidden sm:block absolute bottom-4 left-3 z-10 w-80 bg-white/95 backdrop-blur-md rounded-xl shadow-lg border border-slate-200 p-3.5">
+        <div className="hidden sm:block absolute bottom-4 left-3 z-10 w-80 bg-white/95 backdrop-blur-md rounded-xl shadow-xl border-2 border-slate-800 p-3.5">
           {selectedDistrict ? (
             <>
               <div className="flex items-start justify-between gap-2">
@@ -497,7 +580,7 @@ export const SakaiMap: React.FC = () => {
                   </div>
                 </div>
               </div>
-              <div className="mt-2.5 flex items-center gap-2">
+              <div className="mt-2.5">
                 <a
                   href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${selectedDistrict.lat},${selectedDistrict.lng}`}
                   target="_blank"
@@ -562,7 +645,7 @@ export const SakaiMap: React.FC = () => {
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline"
                 >
                   <MapPin className="w-3 h-3" />
-                  Street View（区役所周辺）
+                  Street View
                   <ExternalLink className="w-3 h-3" />
                 </a>
                 <button
@@ -570,14 +653,13 @@ export const SakaiMap: React.FC = () => {
                   onClick={() => setMapGranularity('districts')}
                   className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
                 >
-                  校区を表示 →
+                  92校区を表示 →
                 </button>
               </div>
             </>
           ) : null}
         </div>
       )}
-
     </div>
   );
 };

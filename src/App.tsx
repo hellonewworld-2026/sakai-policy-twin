@@ -7,7 +7,7 @@ import { Modals } from './components/Modals';
 import { SakaiMap } from './components/SakaiMap';
 import { HistoryPanel, WardsPanel } from './components/WardsPanel';
 import { TIMELINE } from './data/wardsData';
-import { useSimulationStore, type MobileTab, type RightPaneTab, type SheetSnap } from './store/useSimulationStore';
+import { useSimulationStore, type MobileTab, type RightPaneTab } from './store/useSimulationStore';
 
 const RIGHT_TABS: { id: RightPaneTab; label: string }[] = [
   { id: 'causal', label: '因果マップ' },
@@ -29,10 +29,8 @@ export function App() {
     selectedWardId,
     mobileTab,
     rightTab,
-    sheetSnap,
     setMobileTab,
     setRightTab,
-    setSheetSnap,
     advanceStep,
   } = useSimulationStore();
 
@@ -41,21 +39,6 @@ export function App() {
   const selectedWard = sim.wards.find((w) => w.id === selectedWardId);
   const isEnd = sim.stepIdx >= TIMELINE.length - 1;
   const nextDt = isEnd ? 0 : TIMELINE[sim.stepIdx + 1] - sim.year;
-
-  const cycleSheetSnap = () => {
-    const order: SheetSnap[] = ['peek', 'half', 'full'];
-    const next = order[(order.indexOf(sheetSnap) + 1) % order.length];
-    setSheetSnap(next);
-  };
-
-  const sheetHeightClass =
-    mobileTab === 'map' && sheetSnap === 'peek'
-      ? 'h-[16vh]'
-      : sheetSnap === 'peek'
-      ? 'h-[16vh]'
-      : sheetSnap === 'half'
-      ? 'h-[50vh]'
-      : 'h-[86vh]';
 
   return (
     <div className="flex flex-col h-[100dvh] w-screen overflow-hidden bg-slate-50 text-slate-900">
@@ -157,96 +140,111 @@ export function App() {
           </div>
         )}
 
-        {/* Mobile 3-Stage Bottom Sheet (<= 639px) */}
-        <section
-          aria-label="モバイル操作シート"
-          className={`sm:hidden fixed inset-x-0 bottom-[56px] z-20 bg-white rounded-t-2xl border-t border-slate-200 shadow-[0_-8px_30px_rgba(15,23,42,0.12)] flex flex-col transition-[height] duration-200 ease-out safe-pb ${sheetHeightClass}`}
-        >
-          {/* Sheet Drag / Snap Handle + Always-Accessible Primary CTA */}
-          <div className="w-full px-3 py-2 flex items-center justify-between gap-2 border-b border-slate-100 shrink-0">
-            <button
-              type="button"
-              onClick={cycleSheetSnap}
-              className="flex-1 flex flex-col items-start text-left cursor-pointer min-h-[40px] justify-center"
-              aria-label="シートの高さを切り替え（小・中・全画面）"
-            >
-              <span className="w-8 h-1 rounded-full bg-slate-300 mb-1 self-center" />
-              <div className="flex items-center gap-2 w-full">
-                <span className="text-xs font-bold text-slate-800 truncate">
-                  {mobileTab === 'map'
-                    ? selectedWard
-                      ? `${selectedWard.name}（${selectedWard.pop.toLocaleString()}人）`
-                      : '堺市 7区・92校区'
-                    : mobileTab === 'budget'
-                    ? '予算配分・プリセット'
-                    : mobileTab === 'analysis'
-                    ? '因果マップ・2050推移'
-                    : '全7区 統計一覧'}
-                </span>
-                <span className="text-[10px] text-teal-700 font-semibold shrink-0">
-                  {sheetSnap === 'peek' ? '広げる▲' : sheetSnap === 'half' ? '全画面▲' : 'たたむ▼'}
-                </span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={advanceStep}
-              disabled={isEnd}
-              className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-teal-800 disabled:opacity-45 shrink-0 min-h-[40px]"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              {isEnd ? '2050到達' : `次期 (+${nextDt}年)`}
-            </button>
-          </div>
-
-          {/* Sheet Scrollable Content */}
-          <div className="flex-1 overflow-y-auto sheet-scroll">
-            {mobileTab === 'map' && (
-              <div className="p-4 text-xs text-slate-600 space-y-2">
-                {selectedWard ? (
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="bg-slate-50 p-2 rounded-lg">
-                      <div className="text-[10px] text-slate-500">推計人口</div>
-                      <div className="font-mono-num font-bold text-slate-900">
-                        {selectedWard.pop.toLocaleString()}
-                      </div>
-                    </div>
-                    <div className="bg-slate-50 p-2 rounded-lg">
-                      <div className="text-[10px] text-slate-500">民間投資</div>
-                      <div className="font-mono-num font-bold text-blue-700">
-                        {selectedWard.priv.toFixed(1)}億
-                      </div>
-                    </div>
-                    <div className="bg-slate-50 p-2 rounded-lg">
-                      <div className="text-[10px] text-slate-500">高齢化率</div>
-                      <div className="font-mono-num font-bold text-slate-900">
-                        {selectedWard.ground.agingRate}%
-                      </div>
-                    </div>
+        {/* Mobile Map Floating Game Dock (when mobileTab === 'map') */}
+        {mobileTab === 'map' && (
+          <div className="sm:hidden fixed inset-x-2.5 bottom-[64px] z-20 flex flex-col gap-1.5 pointer-events-none">
+            {selectedWard ? (
+              <div className="pointer-events-auto bg-white/95 backdrop-blur-md rounded-xl border-2 border-slate-900 shadow-lg p-2.5 text-xs">
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="font-bold text-slate-900">
+                    {selectedWard.name}（{selectedWard.ground.schoolCount}校区）
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => useSimulationStore.getState().selectWard(null)}
+                    className="px-1.5 py-0.5 text-slate-500 font-bold"
+                    aria-label="区の選択を解除"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 text-center">
+                  <div className="bg-slate-50 rounded p-1">
+                    <div className="text-[10px] text-slate-500">人口</div>
+                    <div className="font-mono-num font-bold">{(selectedWard.pop / 10000).toFixed(1)}万</div>
                   </div>
-                ) : (
-                  <p>
-                    地図上の区または92小学校区をタップすると詳細が表示されます。下のタブから「予算」や「因果・KPI」へ移動できます。
-                  </p>
-                )}
+                  <div className="bg-slate-50 rounded p-1">
+                    <div className="text-[10px] text-slate-500">民間投資</div>
+                    <div className="font-mono-num font-bold text-blue-700">{selectedWard.priv.toFixed(0)}億</div>
+                  </div>
+                  <div className="bg-slate-50 rounded p-1">
+                    <div className="text-[10px] text-slate-500">高齢化</div>
+                    <div className="font-mono-num font-bold">{selectedWard.ground.agingRate}%</div>
+                  </div>
+                </div>
               </div>
-            )}
-            {mobileTab === 'budget' && <BudgetPanel />}
-            {mobileTab === 'analysis' && (
-              <div className="p-4 space-y-6">
-                <TrajectoryChart />
-                <CausalMapPanel />
-                <HistoryPanel />
+            ) : null}
+
+            <div className="pointer-events-auto flex items-center gap-2 bg-slate-900/95 backdrop-blur-md text-white rounded-xl shadow-xl px-3 py-2 border border-slate-700">
+              <div className="flex-1 min-w-0">
+                <div className="text-[10px] text-amber-400 font-bold">市政ニュース</div>
+                <div className="text-[11px] truncate text-slate-100">{sim.ticker[0]}</div>
               </div>
-            )}
-            {mobileTab === 'wards' && (
-              <div className="p-4">
-                <WardsPanel />
-              </div>
-            )}
+              <button
+                type="button"
+                onClick={advanceStep}
+                disabled={isEnd}
+                className="inline-flex items-center gap-1 rounded-lg bg-teal-600 px-3.5 py-2.5 text-xs font-bold text-white shadow hover:bg-teal-500 disabled:opacity-45 shrink-0 min-h-[44px]"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                {isEnd ? '2050到達' : `次期 (+${nextDt}年)`}
+              </button>
+            </div>
           </div>
-        </section>
+        )}
+
+        {/* Mobile Full-Content Drawer (when mobileTab !== 'map') */}
+        {mobileTab !== 'map' && (
+          <section
+            aria-label="モバイル操作パネル"
+            className="sm:hidden fixed inset-x-0 bottom-[56px] z-20 h-[76dvh] bg-white rounded-t-2xl border-t border-slate-200 shadow-[0_-8px_30px_rgba(15,23,42,0.18)] flex flex-col safe-pb"
+          >
+            <div className="w-full px-4 py-2.5 flex items-center justify-between gap-2 border-b border-slate-200 shrink-0 bg-slate-50 rounded-t-2xl">
+              <span className="text-sm font-bold text-slate-900">
+                {mobileTab === 'budget'
+                  ? '予算配分・特別事業'
+                  : mobileTab === 'analysis'
+                  ? '公約・因果・2050推移'
+                  : '全7区 統計一覧'}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={advanceStep}
+                  disabled={isEnd}
+                  className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-45 min-h-[36px]"
+                >
+                  <Play className="w-3 h-3 fill-current" />
+                  {isEnd ? '2050到達' : `次期 (+${nextDt}年)`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileTab('map')}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 min-h-[36px]"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  地図
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto sheet-scroll">
+              {mobileTab === 'budget' && <BudgetPanel />}
+              {mobileTab === 'analysis' && (
+                <div className="p-4 space-y-6">
+                  <TrajectoryChart />
+                  <CausalMapPanel />
+                  <HistoryPanel />
+                </div>
+              )}
+              {mobileTab === 'wards' && (
+                <div className="p-4">
+                  <WardsPanel />
+                </div>
+              )}
+            </div>
+          </section>
+        )}
 
         {/* Mobile Fixed Bottom 4-Tab Navigation (<= 639px) */}
         <nav

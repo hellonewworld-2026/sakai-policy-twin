@@ -1,31 +1,44 @@
-import React, { useEffect, useRef } from 'react';
-import { Sparkles, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Award, RotateCcw, Sparkles, X } from 'lucide-react';
+import { MISSIONS } from '../data/wardsData';
 import { useSimulationStore } from '../store/useSimulationStore';
 
 export const Modals: React.FC = () => {
-  const { pendingEvent, resolveEventChoice, showGuide, setShowGuide } = useSimulationStore();
+  const { sim, pendingEvent, resolveEventChoice, showGuide, setShowGuide, resetSimulation } =
+    useSimulationStore();
   const guideDialogRef = useRef<HTMLDialogElement | null>(null);
   const eventDialogRef = useRef<HTMLDialogElement | null>(null);
+  const endingDialogRef = useRef<HTMLDialogElement | null>(null);
+  const [endingDismissed, setEndingDismissed] = useState(false);
+
+  useEffect(() => {
+    if (sim.year < 2050) setEndingDismissed(false);
+  }, [sim.year]);
 
   useEffect(() => {
     const dlg = guideDialogRef.current;
     if (!dlg) return;
-    if (showGuide && !dlg.open) {
-      dlg.showModal();
-    } else if (!showGuide && dlg.open) {
-      dlg.close();
-    }
+    if (showGuide && !dlg.open) dlg.showModal();
+    else if (!showGuide && dlg.open) dlg.close();
   }, [showGuide]);
 
   useEffect(() => {
     const dlg = eventDialogRef.current;
     if (!dlg) return;
-    if (pendingEvent && !dlg.open) {
-      dlg.showModal();
-    } else if (!pendingEvent && dlg.open) {
-      dlg.close();
-    }
+    if (pendingEvent && !dlg.open) dlg.showModal();
+    else if (!pendingEvent && dlg.open) dlg.close();
   }, [pendingEvent]);
+
+  const showEnding = sim.year === 2050 && !pendingEvent && !endingDismissed;
+  useEffect(() => {
+    const dlg = endingDialogRef.current;
+    if (!dlg) return;
+    if (showEnding && !dlg.open) dlg.showModal();
+    else if (!showEnding && dlg.open) dlg.close();
+  }, [showEnding]);
+
+  const base2050 = sim.baselineHistory[sim.baselineHistory.length - 1];
+  const popDiff = base2050 ? sim.pop - base2050.pop : 0;
 
   return (
     <>
@@ -43,7 +56,7 @@ export const Modals: React.FC = () => {
           <div className="flex items-start justify-between gap-3 mb-3">
             <div>
               <span className="text-[11px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded">
-                3ステップガイド
+                堺市長就任ブリーフィング
               </span>
               <h2 id="guide-title" className="text-lg font-bold text-slate-900 mt-1">
                 Sakai Policy Twin へようこそ
@@ -60,18 +73,18 @@ export const Modals: React.FC = () => {
           </div>
 
           <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-            堺市の公式推計人口（798,089人）・令和8年度予算・92小学校区統計データをもとに、2050年までの政策トレードオフを体感できます。
+            あなたは堺市長です。公式推計人口（798,089人）・令和8年度予算・92小学校区統計をもとに、2050年まで街を成長・持続させましょう！
           </p>
 
-          <ol className="space-y-3 text-xs mb-5">
+          <ol className="space-y-2.5 text-xs mb-5">
             <li className="flex items-start gap-2.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
               <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-teal-700 text-white font-bold shrink-0">
                 1
               </span>
               <div>
-                <div className="font-bold text-slate-900">予算と重点エリアを配分</div>
+                <div className="font-bold text-slate-900">予算配分＆特区プロジェクト建設</div>
                 <div className="text-slate-600 mt-0.5">
-                  5分野スライダーや1タッププリセットで、毎年の裁量予算枠内の配分を決めます。
+                  投資に応じて2.5Dマップ上の商業・住宅・ランドマークが成長します。
                 </div>
               </div>
             </li>
@@ -80,9 +93,9 @@ export const Modals: React.FC = () => {
                 2
               </span>
               <div>
-                <div className="font-bold text-slate-900">「次期へ進む」で時間を進める</div>
+                <div className="font-bold text-slate-900">「次期へ進む」でタイムラグを攻略</div>
                 <div className="text-slate-600 mt-0.5">
-                  都心投資は1〜6年で即効し、子育て・健康予防は5〜15年後に大きな財政効果を生みます。
+                  都心投資は1〜6年で即効し、子育て・健康予防は5〜15年後に効いてきます。
                 </div>
               </div>
             </li>
@@ -91,9 +104,9 @@ export const Modals: React.FC = () => {
                 3
               </span>
               <div>
-                <div className="font-bold text-slate-900">7区・92小学校区と2050年を比較</div>
+                <div className="font-bold text-slate-900">5つの公約ミッション達成で Sランク市長へ</div>
                 <div className="text-slate-600 mt-0.5">
-                  地図で区や小学校区をタップし、現状維持（Do Nothing）との差を確認しましょう。
+                  公約を達成するとボーナス基金が獲得できます！
                 </div>
               </div>
             </li>
@@ -104,7 +117,7 @@ export const Modals: React.FC = () => {
             onClick={() => setShowGuide(false)}
             className="w-full min-h-[44px] rounded-xl bg-teal-700 text-white text-sm font-bold hover:bg-teal-800 transition cursor-pointer"
           >
-            シミュレーションを始める
+            市長に就任して始める
           </button>
         </div>
       </dialog>
@@ -119,7 +132,7 @@ export const Modals: React.FC = () => {
           <div className="p-5">
             <div className="flex items-center gap-2 text-xs font-bold text-blue-700 mb-1">
               <Sparkles className="w-4 h-4" />
-              <span>{pendingEvent.year}年度 政策イベント発生</span>
+              <span>{pendingEvent.year}年度 緊急政策イベント</span>
             </div>
             <h2 id="event-title" className="text-base font-bold text-slate-900 mb-2">
               {pendingEvent.title}
@@ -142,6 +155,92 @@ export const Modals: React.FC = () => {
             </div>
           </div>
         )}
+      </dialog>
+
+      {/* 2050 Ending Mayor Scorecard Modal */}
+      <dialog
+        ref={endingDialogRef}
+        onCancel={(e) => {
+          e.preventDefault();
+          setEndingDismissed(true);
+        }}
+        aria-labelledby="ending-title"
+        className="m-auto rounded-2xl border-2 border-slate-900 bg-white p-0 shadow-2xl max-w-md w-[calc(100%-2rem)] backdrop:bg-slate-900/60"
+      >
+        <div className="p-5">
+          <div className="flex items-center justify-between mb-3">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
+              <Award className="w-4 h-4" />
+              2050年度 市政最終評価
+            </div>
+            <button
+              type="button"
+              onClick={() => setEndingDismissed(true)}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+              aria-label="閉じる"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-4 bg-slate-900 text-white rounded-xl p-4 mb-4">
+            <div className="text-center px-3 border-r border-slate-700">
+              <div className="text-[10px] text-slate-400">総合ランク</div>
+              <div className="font-mono-num text-4xl font-extrabold text-amber-400">{sim.rank}</div>
+            </div>
+            <div className="flex-1 text-xs space-y-1">
+              <div id="ending-title" className="font-bold text-sm">
+                {sim.rank === 'S'
+                  ? '歴史的名市長！持続可能な未来都市を実現'
+                  : sim.rank === 'A'
+                  ? '優秀な市政運営！次世代へ強固な基盤を継承'
+                  : sim.rank === 'B'
+                  ? '堅実な市政運営。さらなる長期投資に余地あり'
+                  : '財政・人口減少の課題が残りました'}
+              </div>
+              <div className="text-teal-300 font-mono-num">
+                最終市民支持率: {sim.approval}% ／ 達成公約: {sim.completedMissions.length}/{MISSIONS.length}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 text-xs mb-4">
+            <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+              <div className="text-[10px] text-slate-500">2050年 総人口（基準比）</div>
+              <div className="font-mono-num font-bold text-slate-900">
+                {sim.pop.toLocaleString()}人
+              </div>
+              <div className={`font-mono-num text-[11px] ${popDiff >= 0 ? 'text-teal-700' : 'text-rose-600'}`}>
+                {popDiff >= 0 ? '+' : ''}{popDiff.toLocaleString()}人
+              </div>
+            </div>
+            <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+              <div className="text-[10px] text-slate-500">出生率 / 健康寿命</div>
+              <div className="font-mono-num font-bold text-slate-900">
+                {sim.tfr.toFixed(2)} / {sim.hle.toFixed(1)}歳
+              </div>
+              <div className="text-[11px] text-slate-600">基金残高 {sim.reserve.toFixed(0)}億円</div>
+            </div>
+          </div>
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setEndingDismissed(true)}
+              className="flex-1 min-h-[44px] rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-bold hover:bg-slate-50 cursor-pointer"
+            >
+              データを確認する
+            </button>
+            <button
+              type="button"
+              onClick={resetSimulation}
+              className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-700 text-white text-xs font-bold hover:bg-teal-800 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              2026年から再挑戦
+            </button>
+          </div>
+        </div>
       </dialog>
     </>
   );

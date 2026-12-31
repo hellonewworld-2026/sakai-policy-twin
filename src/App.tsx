@@ -4,7 +4,7 @@ import { CausalMapPanel, TrajectoryChart } from './components/AnalysisPanel';
 import { BudgetPanel } from './components/BudgetPanel';
 import { HeaderKpiBar } from './components/HeaderKpiBar';
 import { Modals } from './components/Modals';
-import { SakaiIsoMap } from './components/SakaiIsoMap';
+import { SakaiThreeMap } from './components/SakaiThreeMap';
 import { TileInspector } from './components/TileInspector';
 import { HistoryPanel, WardsPanel } from './components/WardsPanel';
 import { TIMELINE } from './data/wardsData';
@@ -55,9 +55,9 @@ export function App() {
           <BudgetPanel />
         </aside>
 
-        {/* Center Pane: 100% Sakai-Only 2.5D Isometric City Simulator */}
-        <section aria-label="堺市 2.5D都市シミュレータービュー" className="flex-1 relative min-w-0 h-full">
-          <SakaiIsoMap />
+        {/* Center Pane: 100% Sakai-Only Three.js 3D City Simulator */}
+        <section aria-label="堺市 3D都市シミュレータービュー" className="flex-1 relative min-w-0 h-full">
+          <SakaiThreeMap />
 
           {/* Tablet Drawer Triggers (640px - 1023px) */}
           <div className="hidden sm:flex lg:hidden absolute bottom-4 right-3 z-20 gap-2">

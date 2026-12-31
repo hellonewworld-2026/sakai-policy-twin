@@ -6,6 +6,12 @@ import {
   TIMELINE,
 } from '../data/wardsData';
 import {
+  BUILD_TOOLS,
+  createInitialSakaiGrid,
+  type BuildTool,
+  type CityTile,
+} from '../engine/cityGrid';
+import {
   clamp,
   createInitialSimulationState,
   parseConfigFromQuery,
@@ -14,36 +20,16 @@ import {
 import type {
   AreaFocus,
   BudgetAllocation,
-  MapGranularity,
-  MapLayer,
   PolicyEvent,
   SimulationState,
   WardId,
 } from '../types/simulation';
 
 export type MobileTab = 'map' | 'budget' | 'analysis' | 'wards';
-export type RightPaneTab = 'causal' | 'trajectory' | 'wards' | 'history';
-export type SheetSnap = 'peek' | 'half' | 'full';
+export type RightPaneTab = 'inspect' | 'causal' | 'trajectory' | 'wards';
+export type IsoLayer = 'normal' | 'value' | 'aging' | 'walk';
 
-export interface SelectedDistrict {
-  id: string;
-  name: string;
-  ward: string;
-  wardId: WardId;
-  pop: number;
-  agingRate: number;
-  childRate: number;
-  density: number;
-  childcare: number;
-  kaigo: number;
-  med: number;
-  shelter: number;
-  park: number;
-  lat: number;
-  lng: number;
-}
-
-const STORAGE_KEY = 'sakai_policy_twin_v1';
+const STORAGE_KEY = 'sakai_policy_twin_v2';
 const GUIDE_SEEN_KEY = 'sakai_policy_twin_guide_seen';
 
 function loadInitialState(): SimulationState {
@@ -89,19 +75,19 @@ function persistState(sim: SimulationState) {
 
 interface AppStore {
   sim: SimulationState;
-  mapLayer: MapLayer;
-  mapGranularity: MapGranularity;
-  use3DBuildings: boolean;
-  useAerial: boolean;
+  grid: CityTile[][];
+  activeTool: BuildTool;
+  isoLayer: IsoLayer;
+  selectedTileCoord: { x: number; y: number } | null;
   selectedWardId: WardId | null;
-  selectedDistrict: SelectedDistrict | null;
   mobileTab: MobileTab;
   rightTab: RightPaneTab;
-  sheetSnap: SheetSnap;
   kpiExpanded: boolean;
   pendingEvent: PolicyEvent | null;
   triggeredEventIds: string[];
   showGuide: boolean;
+  muted: boolean;
+  toastMessage: string | null;
 
   setBudget: (key: keyof BudgetAllocation, value: number) => void;
   applyPreset: (presetId: string) => void;
@@ -112,35 +98,34 @@ interface AppStore {
   resetSimulation: () => void;
   resolveEventChoice: (choiceId: string) => void;
 
-  setMapLayer: (layer: MapLayer) => void;
-  setMapGranularity: (g: MapGranularity) => void;
-  setUse3DBuildings: (v: boolean) => void;
-  setUseAerial: (v: boolean) => void;
+  setActiveTool: (tool: BuildTool) => void;
+  setIsoLayer: (layer: IsoLayer) => void;
+  applyToolToTile: (x: number, y: number) => 'inspect' | 'build' | 'error';
   selectWard: (id: WardId | null) => void;
-  selectDistrict: (d: SelectedDistrict | null) => void;
   setMobileTab: (tab: MobileTab) => void;
   setRightTab: (tab: RightPaneTab) => void;
-  setSheetSnap: (snap: SheetSnap) => void;
   toggleKpiExpanded: () => void;
   setShowGuide: (v: boolean) => void;
+  toggleMuted: () => void;
+  showToast: (msg: string) => void;
 }
 
 export const useSimulationStore = create<AppStore>((set, get) => ({
   sim: loadInitialState(),
-  mapLayer: 'econ',
-  mapGranularity: 'wards',
-  use3DBuildings: true,
-  useAerial: false,
-  selectedWardId: null,
-  selectedDistrict: null,
+  grid: createInitialSakaiGrid(),
+  activeTool: 'inspect',
+  isoLayer: 'normal',
+  selectedTileCoord: { x: 10, y: 6 }, // Default inspect City Hall
+  selectedWardId: 'sakai',
   mobileTab: 'map',
-  rightTab: 'causal',
-  sheetSnap: 'half',
+  rightTab: 'inspect',
   kpiExpanded: false,
   pendingEvent: null,
   triggeredEventIds: [],
   showGuide:
     typeof window !== 'undefined' ? window.localStorage.getItem(GUIDE_SEEN_KEY) !== '1' : false,
+  muted: false,
+  toastMessage: null,
 
   setBudget: (key, value) =>
     set((state) => {
@@ -213,10 +198,11 @@ export const useSimulationStore = create<AppStore>((set, get) => ({
     persistState(fresh);
     set({
       sim: fresh,
+      grid: createInitialSakaiGrid(),
       pendingEvent: null,
       triggeredEventIds: [],
-      selectedWardId: null,
-      selectedDistrict: null,
+      selectedTileCoord: { x: 10, y: 6 },
+      selectedWardId: 'sakai',
     });
   },
 
@@ -239,23 +225,147 @@ export const useSimulationStore = create<AppStore>((set, get) => ({
       return { sim: nextSim, pendingEvent: null };
     }),
 
-  setMapLayer: (mapLayer) => set({ mapLayer }),
-  setMapGranularity: (mapGranularity) => set({ mapGranularity, selectedDistrict: null }),
-  setUse3DBuildings: (use3DBuildings) => set({ use3DBuildings }),
-  setUseAerial: (useAerial) => set({ useAerial }),
-  selectWard: (selectedWardId) => set({ selectedWardId, selectedDistrict: null }),
-  selectDistrict: (selectedDistrict) =>
+  setActiveTool: (activeTool) => set({ activeTool }),
+  setIsoLayer: (isoLayer) => set({ isoLayer }),
+
+  applyToolToTile: (x, y) => {
+    const state = get();
+    const row = state.grid[y];
+    const tile = row?.[x];
+    if (!tile) return 'error';
+
+    if (state.activeTool === 'inspect') {
+      set({
+        selectedTileCoord: { x, y },
+        selectedWardId: tile.wardId,
+        rightTab: 'inspect',
+      });
+      return 'inspect';
+    }
+
+    const toolMeta = BUILD_TOOLS.find((t) => t.id === state.activeTool);
+    if (!toolMeta) return 'error';
+
+    if (tile.protected) {
+      state.showToast(`「${tile.label}」は保全・鉄道/河川区域のため改変できません`);
+      set({ selectedTileCoord: { x, y }, selectedWardId: tile.wardId });
+      return 'error';
+    }
+
+    if (state.sim.reserve < toolMeta.cost) {
+      state.showToast(`基金不足です（必要: ${toolMeta.cost}億円 / 残高: ${state.sim.reserve.toFixed(0)}億円）`);
+      return 'error';
+    }
+
+    // Clone grid row & tile
+    const nextGrid = state.grid.map((r, ry) => (ry === y ? [...r] : r));
+    const nextTile: CityTile = { ...tile };
+
+    let popDelta = 0;
+    let valDelta = 0;
+    let privDelta = 0;
+    let durDelta = 0;
+
+    if (state.activeTool === 'bulldoze') {
+      nextTile.type = 'vacant';
+      nextTile.label = `${tile.wardName} 整備予定地（更地）`;
+      nextTile.desc = '再編のために整理された区画。住宅や商業・公共施設を建設できます。';
+      nextTile.height = 0.15;
+      nextTile.val = 34;
+    } else if (state.activeTool === 'res_high') {
+      nextTile.type = 'res_high';
+      nextTile.label = `${tile.wardName} 都市型マンション`;
+      nextTile.desc = '若年・子育て世帯の定住を促す高層集合住宅。';
+      nextTile.height = 2.4;
+      nextTile.val = Math.min(98, tile.val + 18);
+      nextTile.walk = Math.min(98, tile.walk + 10);
+      nextTile.aging = Math.max(12, tile.aging - 10);
+      popDelta = 450;
+    } else if (state.activeTool === 'res_low') {
+      nextTile.type = 'res_low';
+      nextTile.label = `${tile.wardName} 戸建住宅街`;
+      nextTile.desc = '緑豊かでゆとりある戸建て住宅区画。';
+      nextTile.height = 0.75;
+      nextTile.val = Math.min(90, tile.val + 10);
+      nextTile.aging = Math.max(14, tile.aging - 6);
+      popDelta = 220;
+    } else if (state.activeTool === 'com_high') {
+      nextTile.type = 'com_high';
+      nextTile.label = `${tile.wardName} 商業・オフィスビル`;
+      nextTile.desc = '民間活力による複合商業・業務拠点。付加価値額と市税を押し上げます。';
+      nextTile.height = 2.9;
+      nextTile.val = Math.min(99, tile.val + 26);
+      nextTile.walk = Math.min(99, tile.walk + 16);
+      valDelta = 3.5;
+      privDelta = 8;
+    } else if (state.activeTool === 'public') {
+      nextTile.type = 'public';
+      nextTile.label = `${tile.wardName} 公共・医療福祉センター`;
+      nextTile.desc = '保育・医療・防災避難機能を兼ね備えた地域公共拠点。';
+      nextTile.height = 2.0;
+      nextTile.val = Math.min(95, tile.val + 16);
+      nextTile.walk = Math.min(95, tile.walk + 14);
+      durDelta = 1.5;
+    } else if (state.activeTool === 'mobility') {
+      nextTile.type = 'mobility';
+      nextTile.label = `${tile.wardName} 交通ハブ・自動運転MaaS`;
+      nextTile.desc = '駅・バス・自転車を結ぶ次世代モビリティ拠点。周辺回遊性を向上。';
+      nextTile.height = 1.05;
+      nextTile.val = Math.min(96, tile.val + 16);
+      nextTile.walk = 96;
+      valDelta = 2.0;
+      durDelta = 1.0;
+    } else if (state.activeTool === 'park') {
+      nextTile.type = 'park';
+      nextTile.label = `${tile.wardName} 都市公園・水辺緑地`;
+      nextTile.desc = '健康づくり・防災オープンスペースとなる公園緑地。';
+      nextTile.height = 0.45;
+      nextTile.val = Math.min(92, tile.val + 12);
+      nextTile.walk = Math.min(96, tile.walk + 18);
+      durDelta = 0.8;
+    }
+
+    nextGrid[y][x] = nextTile;
+
+    const nextWards = state.sim.wards.map((w) =>
+      w.id === tile.wardId
+        ? {
+            ...w,
+            pop: w.pop + popDelta,
+            priv: Math.round((w.priv + privDelta) * 10) / 10,
+            durability: clamp(Math.round((w.durability + durDelta) * 10) / 10, 30, 100),
+          }
+        : w
+    );
+
+    const nextSim: SimulationState = {
+      ...state.sim,
+      pop: state.sim.pop + popDelta,
+      val: clamp(Math.round((state.sim.val + valDelta) * 10) / 10, 380, 760),
+      priv: Math.round((state.sim.priv + privDelta) * 10) / 10,
+      durability: clamp(Math.round((state.sim.durability + durDelta) * 10) / 10, 35, 100),
+      reserve: Math.round((state.sim.reserve - toolMeta.cost) * 10) / 10,
+      wards: nextWards,
+      ticker: [
+        `【建設】${tile.wardName}に「${toolMeta.name}」を整備（-${toolMeta.cost}億円）`,
+        ...state.sim.ticker.slice(0, 3),
+      ],
+    };
+
+    persistState(nextSim);
+    state.showToast(`${nextTile.label} を建設しました（-${toolMeta.cost}億円）`);
     set({
-      selectedDistrict,
-      selectedWardId: selectedDistrict ? selectedDistrict.wardId : get().selectedWardId,
-    }),
-  setMobileTab: (mobileTab) =>
-    set((state) => ({
-      mobileTab,
-      sheetSnap: mobileTab === 'map' ? 'peek' : state.sheetSnap === 'peek' ? 'half' : state.sheetSnap,
-    })),
+      grid: nextGrid,
+      sim: nextSim,
+      selectedTileCoord: { x, y },
+      selectedWardId: tile.wardId,
+    });
+    return 'build';
+  },
+
+  selectWard: (selectedWardId) => set({ selectedWardId }),
+  setMobileTab: (mobileTab) => set({ mobileTab }),
   setRightTab: (rightTab) => set({ rightTab }),
-  setSheetSnap: (sheetSnap) => set({ sheetSnap }),
   toggleKpiExpanded: () => set((state) => ({ kpiExpanded: !state.kpiExpanded })),
   setShowGuide: (showGuide) => {
     if (!showGuide && typeof window !== 'undefined') {
@@ -266,5 +376,14 @@ export const useSimulationStore = create<AppStore>((set, get) => ({
       }
     }
     set({ showGuide });
+  },
+  toggleMuted: () => set((state) => ({ muted: !state.muted })),
+  showToast: (msg) => {
+    set({ toastMessage: msg });
+    setTimeout(() => {
+      if (get().toastMessage === msg) {
+        set({ toastMessage: null });
+      }
+    }, 2600);
   },
 }));

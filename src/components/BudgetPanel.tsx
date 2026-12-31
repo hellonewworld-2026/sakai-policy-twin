@@ -6,12 +6,14 @@ import {
   BUDGET_PRESETS,
   SPECIAL_POLICIES,
 } from '../data/wardsData';
+import { BUILD_TOOLS } from '../engine/cityGrid';
 import { computeDiscretionaryCap, getSpecialCost, sumBudget } from '../engine/step';
 import { useSimulationStore } from '../store/useSimulationStore';
 import type { BudgetAllocation } from '../types/simulation';
 
 export const BudgetPanel: React.FC = () => {
-  const { sim, setBudget, applyPreset, setFocus, toggleSpecial } = useSimulationStore();
+  const { sim, activeTool, setActiveTool, setBudget, applyPreset, setFocus, toggleSpecial } =
+    useSimulationStore();
 
   const cap = computeDiscretionaryCap(sim.taxRev, sim.socialCost);
   const baseSpend = sumBudget(sim.alloc);
@@ -22,6 +24,39 @@ export const BudgetPanel: React.FC = () => {
 
   return (
     <div className="space-y-5 p-4">
+      {/* 2.5D Map Build Tools */}
+      <section aria-label="都市建設・整備ツール">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+          2.5Dマップ 建設・調査ツール（基金消費）
+        </h2>
+        <div className="grid grid-cols-2 gap-1.5">
+          {BUILD_TOOLS.map((t) => {
+            const active = activeTool === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setActiveTool(t.id)}
+                className={`text-left rounded-lg border p-2 transition cursor-pointer min-h-[44px] ${
+                  active
+                    ? 'border-teal-700 bg-teal-50 shadow-sm'
+                    : 'border-slate-200 bg-white hover:bg-slate-50'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-bold text-slate-900">
+                    {t.icon} {t.shortName}
+                  </span>
+                  <span className="font-mono-num text-[10px] font-bold text-blue-700">
+                    {t.cost > 0 ? `${t.cost}億` : '無料'}
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5 line-clamp-1">{t.desc}</div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
       {/* Discretionary Budget Meter */}
       <section aria-label="裁量予算枠メーター" className="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
         <div className="flex items-baseline justify-between mb-1.5">

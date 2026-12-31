@@ -75,7 +75,7 @@ function persistState(sim: SimulationState) {
 
 interface AppStore {
   sim: SimulationState;
-  grid: CityTile[][];
+  grid: (CityTile | null)[][];
   activeTool: BuildTool;
   isoLayer: IsoLayer;
   selectedTileCoord: { x: number; y: number } | null;
@@ -115,7 +115,7 @@ export const useSimulationStore = create<AppStore>((set, get) => ({
   grid: createInitialSakaiGrid(),
   activeTool: 'inspect',
   isoLayer: 'normal',
-  selectedTileCoord: { x: 10, y: 6 }, // Default inspect City Hall
+  selectedTileCoord: { x: 18, y: 8 },
   selectedWardId: 'sakai',
   mobileTab: 'map',
   rightTab: 'inspect',

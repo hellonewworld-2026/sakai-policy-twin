@@ -2,17 +2,17 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BUILD_TOOLS,
   GRID_SIZE,
+  REAL_RAIL_CELLS,
   type CityTile,
 } from '../engine/cityGrid';
 import { useSimulationStore, type IsoLayer } from '../store/useSimulationStore';
 
-const BASE_TILE_W = 46;
-const BASE_TILE_H = 23;
+const BASE_TILE_W = 36;
+const BASE_TILE_H = 18;
 
 interface Vehicle {
-  kind: 'rail' | 'tram' | 'shuttle';
-  pos: number;
-  dir: 1 | -1;
+  kind: 'rail' | 'tram';
+  idx: number;
   speed: number;
 }
 
@@ -138,19 +138,19 @@ export const SakaiIsoMap: React.FC = () => {
     camStartY: 0,
   });
   const vehiclesRef = useRef<Vehicle[]>([
-    { kind: 'rail', pos: 3, dir: 1, speed: 0.045 },
-    { kind: 'rail', pos: 18, dir: -1, speed: 0.04 },
-    { kind: 'tram', pos: 5, dir: 1, speed: 0.025 },
-    { kind: 'shuttle', pos: 8, dir: 1, speed: 0.032 },
+    { kind: 'rail', idx: 0, speed: 0.14 },
+    { kind: 'rail', idx: 35, speed: 0.12 },
+    { kind: 'rail', idx: 70, speed: 0.16 },
+    { kind: 'tram', idx: 0, speed: 0.09 },
   ]);
 
   const centerCamera = useCallback(() => {
     const container = containerRef.current;
     if (!container) return;
     const rect = container.getBoundingClientRect();
-    camRef.current.x = rect.width / 2;
-    camRef.current.y = rect.width < 640 ? rect.height * 0.16 : rect.height * 0.12;
-    camRef.current.zoom = rect.width < 640 ? 0.56 : 0.78;
+    camRef.current.x = rect.width * 0.48;
+    camRef.current.y = rect.width < 640 ? rect.height * 0.14 : rect.height * 0.08;
+    camRef.current.zoom = rect.width < 640 ? 0.54 : 0.78;
     camRef.current.initialized = true;
   }, []);
 
@@ -216,6 +216,9 @@ export const SakaiIsoMap: React.FC = () => {
   useEffect(() => {
     let rafId = 0;
 
+    const railOnly = REAL_RAIL_CELLS.filter((r) => r.kind === 'rail');
+    const tramOnly = REAL_RAIL_CELLS.filter((r) => r.kind === 'tram');
+
     const drawDiamond = (
       ctx: CanvasRenderingContext2D,
       cx: number,
@@ -235,8 +238,40 @@ export const SakaiIsoMap: React.FC = () => {
       ctx.fill();
       if (stroke) {
         ctx.strokeStyle = stroke;
-        ctx.lineWidth = 0.7;
+        ctx.lineWidth = 0.6;
         ctx.stroke();
+      }
+    };
+
+    const drawDioramaCliff = (
+      ctx: CanvasRenderingContext2D,
+      cx: number,
+      cy: number,
+      tw: number,
+      th: number,
+      depth: number,
+      drawLeft: boolean,
+      drawRight: boolean
+    ) => {
+      if (drawLeft) {
+        ctx.beginPath();
+        ctx.moveTo(cx - tw / 2, cy + th / 2);
+        ctx.lineTo(cx, cy + th);
+        ctx.lineTo(cx, cy + th + depth);
+        ctx.lineTo(cx - tw / 2, cy + th / 2 + depth);
+        ctx.closePath();
+        ctx.fillStyle = '#334155';
+        ctx.fill();
+      }
+      if (drawRight) {
+        ctx.beginPath();
+        ctx.moveTo(cx + tw / 2, cy + th / 2);
+        ctx.lineTo(cx, cy + th);
+        ctx.lineTo(cx, cy + th + depth);
+        ctx.lineTo(cx + tw / 2, cy + th / 2 + depth);
+        ctx.closePath();
+        ctx.fillStyle = '#1e293b';
+        ctx.fill();
       }
     };
 
@@ -258,7 +293,6 @@ export const SakaiIsoMap: React.FC = () => {
       const hh = (th / 2) * scale;
       const baseY = cy + th / 2;
 
-      // Top
       ctx.beginPath();
       ctx.moveTo(cx, baseY - hh - hPx);
       ctx.lineTo(cx + hw, baseY - hPx);
@@ -268,7 +302,6 @@ export const SakaiIsoMap: React.FC = () => {
       ctx.fillStyle = topCol;
       ctx.fill();
 
-      // Left
       ctx.beginPath();
       ctx.moveTo(cx - hw, baseY - hPx);
       ctx.lineTo(cx, baseY + hh - hPx);
@@ -278,7 +311,6 @@ export const SakaiIsoMap: React.FC = () => {
       ctx.fillStyle = leftCol;
       ctx.fill();
 
-      // Right
       ctx.beginPath();
       ctx.moveTo(cx + hw, baseY - hPx);
       ctx.lineTo(cx, baseY + hh - hPx);
@@ -288,16 +320,15 @@ export const SakaiIsoMap: React.FC = () => {
       ctx.fillStyle = rightCol;
       ctx.fill();
 
-      // Lit windows
-      if (windows && hPx > 12) {
-        const floors = Math.min(6, Math.floor(hPx / 6.5));
+      if (windows && hPx > 10) {
+        const floors = Math.min(6, Math.floor(hPx / 5.5));
         ctx.fillStyle = 'rgba(254, 249, 195, 0.78)';
         for (let f = 1; f <= floors; f++) {
           const wy = baseY - f * (hPx / (floors + 1));
-          ctx.fillRect(cx - hw * 0.65, wy, hw * 0.22, 2 * zoom);
-          ctx.fillRect(cx - hw * 0.32, wy + 1.2 * zoom, hw * 0.2, 2 * zoom);
-          ctx.fillRect(cx + hw * 0.14, wy + 1.2 * zoom, hw * 0.2, 2 * zoom);
-          ctx.fillRect(cx + hw * 0.44, wy, hw * 0.22, 2 * zoom);
+          ctx.fillRect(cx - hw * 0.65, wy, hw * 0.22, 1.8 * zoom);
+          ctx.fillRect(cx - hw * 0.32, wy + 1.0 * zoom, hw * 0.2, 1.8 * zoom);
+          ctx.fillRect(cx + hw * 0.14, wy + 1.0 * zoom, hw * 0.2, 1.8 * zoom);
+          ctx.fillRect(cx + hw * 0.44, wy, hw * 0.22, 1.8 * zoom);
         }
       }
     };
@@ -326,39 +357,44 @@ export const SakaiIsoMap: React.FC = () => {
       const cam = camRef.current;
       ctx.clearRect(0, 0, rect.width, rect.height);
 
-      // Clean dark night-blueprint sky gradient (Sakai-only diorama stage)
+      // Clean blueprint void outside Sakai City (no external map)
       const bgGrad = ctx.createLinearGradient(0, 0, 0, rect.height);
-      bgGrad.addColorStop(0, '#070b14');
-      bgGrad.addColorStop(1, '#0f172a');
+      bgGrad.addColorStop(0, '#060a14');
+      bgGrad.addColorStop(1, '#0d1526');
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, rect.width, rect.height);
 
       const shimmer = Math.sin(timeMs * 0.003) * 0.07;
 
-      // Update animated transit vehicles
+      // Update animated trains & trams along real Sakai railway cells
       for (const v of vehiclesRef.current) {
-        v.pos += v.dir * v.speed;
-        if (v.pos > GRID_SIZE - 2) {
-          v.pos = GRID_SIZE - 2;
-          v.dir = -1;
-        } else if (v.pos < 2) {
-          v.pos = 2;
-          v.dir = 1;
+        const len = v.kind === 'tram' ? tramOnly.length : railOnly.length;
+        if (len > 0) {
+          v.idx = (v.idx + v.speed) % len;
         }
       }
 
-      // Painter's algorithm across rotated 28x28 Sakai City grid
+      // Painter's algorithm across rotated 42x42 true Sakai City grid
       for (let ry = 0; ry < GRID_SIZE; ry++) {
         for (let rx = 0; rx < GRID_SIZE; rx++) {
           const { gx, gy } = invRotateCoord(rx, ry, cam.rot);
           const tile = grid[gy]?.[gx];
-          if (!tile) continue;
+          if (!tile) continue; // Outside Sakai City -> skip!
 
           const { sx, sy, tw, th } = gridToScreen(gx, gy);
+
+          // Check front neighbors in rotated screen space to draw 3D diorama cliff edge
+          const frontLeftCoord = invRotateCoord(rx, ry + 1, cam.rot);
+          const frontRightCoord = invRotateCoord(rx + 1, ry, cam.rot);
+          const hasFrontLeft = Boolean(grid[frontLeftCoord.gy]?.[frontLeftCoord.gx]);
+          const hasFrontRight = Boolean(grid[frontRightCoord.gy]?.[frontRightCoord.gx]);
+          if (!hasFrontLeft || !hasFrontRight) {
+            drawDioramaCliff(ctx, sx, sy, tw, th, 9 * cam.zoom, !hasFrontLeft, !hasFrontRight);
+          }
+
           const heat = getHeatmapColor(tile, isoLayer);
 
-          // Ground tile
-          let groundFill = '#1e293b';
+          let groundFill = '#1e3a2f';
           if (heat) {
             groundFill = heat;
           } else if (tile.type === 'sea') {
@@ -377,17 +413,15 @@ export const SakaiIsoMap: React.FC = () => {
             groundFill = '#475569';
           } else if (tile.type === 'ind') {
             groundFill = '#27272a';
-          } else {
-            groundFill = '#1e3a2f'; // subtle urban turf
           }
 
-          drawDiamond(ctx, sx, sy, tw, th, groundFill, 'rgba(15, 23, 42, 0.45)');
+          drawDiamond(ctx, sx, sy, tw, th, groundFill, 'rgba(15, 23, 42, 0.4)');
 
           // Road markings
           if (!heat && tile.type === 'road') {
             ctx.strokeStyle = 'rgba(248, 250, 252, 0.5)';
-            ctx.lineWidth = Math.max(1, 1.3 * cam.zoom);
-            ctx.setLineDash([3 * cam.zoom, 3 * cam.zoom]);
+            ctx.lineWidth = Math.max(1, 1.1 * cam.zoom);
+            ctx.setLineDash([2.5 * cam.zoom, 2.5 * cam.zoom]);
             ctx.beginPath();
             ctx.moveTo(sx - tw * 0.22, sy + th * 0.28);
             ctx.lineTo(sx + tw * 0.22, sy + th * 0.72);
@@ -398,7 +432,7 @@ export const SakaiIsoMap: React.FC = () => {
           // Rail / Tram tracks
           if (!heat && (tile.type === 'rail' || tile.type === 'tram')) {
             ctx.strokeStyle = tile.type === 'tram' ? '#f59e0b' : '#cbd5e1';
-            ctx.lineWidth = Math.max(1.2, 1.8 * cam.zoom);
+            ctx.lineWidth = Math.max(1, 1.5 * cam.zoom);
             ctx.beginPath();
             ctx.moveTo(sx - tw * 0.25, sy + th * 0.75);
             ctx.lineTo(sx + tw * 0.25, sy + th * 0.25);
@@ -406,22 +440,18 @@ export const SakaiIsoMap: React.FC = () => {
           }
 
           // Structures & 2.5D Buildings
-          const hPx = tile.height * 16 * cam.zoom;
+          const hPx = tile.height * 14 * cam.zoom;
           if (tile.type === 'kofun') {
-            // Iconic Mozu Kofun green keyhole mound
-            drawIsoBox(ctx, sx, sy, tw, th, hPx * 0.85, '#16a34a', '#15803d', '#166534', 0.82, false, cam.zoom);
-            drawTree(ctx, sx - tw * 0.12, sy + th * 0.35 - hPx * 0.7, 3.8 * cam.zoom);
-            drawTree(ctx, sx + tw * 0.12, sy + th * 0.45 - hPx * 0.7, 3.5 * cam.zoom);
+            drawIsoBox(ctx, sx, sy, tw, th, hPx * 0.85, '#16a34a', '#15803d', '#166534', 0.84, false, cam.zoom);
+            drawTree(ctx, sx - tw * 0.12, sy + th * 0.35 - hPx * 0.7, 3.2 * cam.zoom);
+            drawTree(ctx, sx + tw * 0.12, sy + th * 0.45 - hPx * 0.7, 3.0 * cam.zoom);
           } else if (tile.type === 'park') {
-            drawTree(ctx, sx - tw * 0.15, sy + th * 0.5, 4.2 * cam.zoom);
-            drawTree(ctx, sx + tw * 0.15, sy + th * 0.55, 3.6 * cam.zoom);
+            drawTree(ctx, sx - tw * 0.14, sy + th * 0.5, 3.4 * cam.zoom);
+            drawTree(ctx, sx + tw * 0.14, sy + th * 0.55, 2.9 * cam.zoom);
           } else if (tile.type === 'public') {
-            // Public / City Hall / Hospital (crisp white/teal civic tower)
             drawIsoBox(ctx, sx, sy, tw, th, hPx, '#f8fafc', '#cbd5e1', '#94a3b8', 0.76, true, cam.zoom);
-            // Teal civic crown
-            drawIsoBox(ctx, sx, sy - hPx, tw, th, 3 * cam.zoom, '#0d9488', '#0f766e', '#115e59', 0.55, false, cam.zoom);
+            drawIsoBox(ctx, sx, sy - hPx, tw, th, 2.6 * cam.zoom, '#0d9488', '#0f766e', '#115e59', 0.55, false, cam.zoom);
           } else if (tile.type === 'station') {
-            // Transit station with blue roof canopy
             drawIsoBox(ctx, sx, sy, tw, th, hPx, '#38bdf8', '#0284c7', '#0369a1', 0.8, false, cam.zoom);
           } else if (tile.type === 'com_high') {
             drawIsoBox(ctx, sx, sy, tw, th, hPx, '#60a5fa', '#2563eb', '#1d4ed8', 0.72, true, cam.zoom);
@@ -430,7 +460,6 @@ export const SakaiIsoMap: React.FC = () => {
           } else if (tile.type === 'res_high') {
             drawIsoBox(ctx, sx, sy, tw, th, hPx, '#e2e8f0', '#94a3b8', '#64748b', 0.68, true, cam.zoom);
           } else if (tile.type === 'res_low') {
-            // Cute gabled-look house block
             drawIsoBox(ctx, sx, sy, tw, th, hPx, '#f97316', '#cbd5e1', '#94a3b8', 0.48, false, cam.zoom);
           } else if (tile.type === 'ind') {
             drawIsoBox(ctx, sx, sy, tw, th, hPx, '#fbbf24', '#78716c', '#57534e', 0.76, false, cam.zoom);
@@ -448,19 +477,20 @@ export const SakaiIsoMap: React.FC = () => {
               sy,
               tw,
               th,
-              isSelected ? 'rgba(250, 204, 21, 0.25)' : 'rgba(255, 255, 255, 0.16)',
+              isSelected ? 'rgba(250, 204, 21, 0.28)' : 'rgba(255, 255, 255, 0.18)',
               isSelected ? '#facc15' : '#ffffff'
             );
           }
         }
       }
 
-      // Draw animated public transit vehicles (Nankai Rail, Hankai Tram, MaaS Shuttle)
+      // Draw animated trains & trams on real Sakai railway tracks
       for (const v of vehiclesRef.current) {
-        const vx = v.kind === 'rail' ? 5 : v.kind === 'tram' ? 7 : Math.round(v.pos);
-        const vy = v.kind === 'shuttle' ? 6 : Math.round(v.pos);
-        const { sx, sy, th } = gridToScreen(vx, vy);
-        ctx.fillStyle = v.kind === 'tram' ? '#f59e0b' : v.kind === 'rail' ? '#38bdf8' : '#34d399';
+        const arr = v.kind === 'tram' ? tramOnly : railOnly;
+        const cell = arr[Math.floor(v.idx) % arr.length];
+        if (!cell) continue;
+        const { sx, sy, th } = gridToScreen(cell.x, cell.y);
+        ctx.fillStyle = v.kind === 'tram' ? '#f59e0b' : '#38bdf8';
         ctx.beginPath();
         ctx.arc(sx, sy + th / 2, 3.5 * cam.zoom, 0, Math.PI * 2);
         ctx.fill();
@@ -469,29 +499,29 @@ export const SakaiIsoMap: React.FC = () => {
         ctx.stroke();
       }
 
-      // Draw 7-Ward Floating Name Badges directly on the Sakai diorama
+      // Draw 7-Ward Floating Name Badges at true Sakai ward centroids
       const wardAnchors: { name: string; x: number; y: number }[] = [
-        { name: '堺区', x: 9, y: 6 },
-        { name: '北区', x: 17, y: 5 },
-        { name: '西区', x: 6, y: 15 },
-        { name: '中区', x: 13, y: 15 },
-        { name: '東区', x: 18, y: 15 },
-        { name: '美原区', x: 24, y: 14 },
-        { name: '南区', x: 14, y: 23 },
+        { name: '堺区', x: 15, y: 6 },
+        { name: '北区', x: 24, y: 8 },
+        { name: '西区', x: 11, y: 17 },
+        { name: '中区', x: 23, y: 18 },
+        { name: '東区', x: 30, y: 16 },
+        { name: '美原区', x: 36, y: 16 },
+        { name: '南区', x: 21, y: 29 },
       ];
 
-      ctx.font = `700 ${Math.max(10, Math.round(11.5 * cam.zoom))}px "Noto Sans JP", sans-serif`;
+      ctx.font = `700 ${Math.max(10, Math.round(11 * cam.zoom))}px "Noto Sans JP", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (const wa of wardAnchors) {
         const { sx, sy } = gridToScreen(wa.x, wa.y);
-        const ly = sy - 26 * cam.zoom;
+        const ly = sy - 22 * cam.zoom;
         const w = ctx.measureText(wa.name).width + 12;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
         ctx.beginPath();
         ctx.roundRect(sx - w / 2, ly - 10, w, 20, 6);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(45, 212, 191, 0.7)';
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.75)';
         ctx.lineWidth = 1;
         ctx.stroke();
         ctx.fillStyle = '#f8fafc';
@@ -536,8 +566,9 @@ export const SakaiIsoMap: React.FC = () => {
     }
 
     const coord = screenToGrid(sx, sy);
-    if (coord && grid[coord.gy]?.[coord.gx]) {
-      setHoverInfo({ x: coord.gx, y: coord.gy, tile: grid[coord.gy][coord.gx] });
+    const hoveredTile = coord ? grid[coord.gy]?.[coord.gx] : null;
+    if (coord && hoveredTile) {
+      setHoverInfo({ x: coord.gx, y: coord.gy, tile: hoveredTile });
     } else {
       setHoverInfo(null);
     }

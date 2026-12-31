@@ -21,7 +21,7 @@ export const TileInspector: React.FC = () => {
         <div className="flex items-start justify-between gap-2">
           <div>
             <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200">
-              {tile.wardName} · ({tile.x}, {tile.y})
+              {tile.wardName} · {tile.districtName} ({tile.x}, {tile.y})
             </span>
             <h3 className="text-sm font-bold text-slate-900 mt-1">{tile.label}</h3>
           </div>

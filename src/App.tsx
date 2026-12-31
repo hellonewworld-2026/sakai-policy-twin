@@ -7,6 +7,7 @@ import { Modals } from './components/Modals';
 import { SakaiThreeMap } from './components/SakaiThreeMap';
 import { TileInspector } from './components/TileInspector';
 import { HistoryPanel, WardsPanel } from './components/WardsPanel';
+import { BUILD_TOOLS } from './engine/cityGrid';
 import { TIMELINE } from './data/wardsData';
 import { useSimulationStore, type MobileTab, type RightPaneTab } from './store/useSimulationStore';
 
@@ -181,6 +182,29 @@ export function App() {
                 </div>
               </div>
             ) : null}
+
+            {/* Non-overlapping Horizontal Build Tool Bar */}
+            <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto py-0.5">
+              {BUILD_TOOLS.map((tool) => {
+                const active = useSimulationStore.getState().activeTool === tool.id;
+                return (
+                  <button
+                    key={tool.id}
+                    type="button"
+                    onClick={() => useSimulationStore.getState().setActiveTool(tool.id)}
+                    className={`shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold shadow border transition ${
+                      active
+                        ? 'bg-teal-600 border-teal-400 text-white'
+                        : 'bg-slate-900/90 border-slate-700 text-slate-200'
+                    }`}
+                  >
+                    <span>{tool.icon}</span>
+                    <span>{tool.shortName}</span>
+                    {tool.cost > 0 && <span className="text-[10px] text-amber-300">{tool.cost}億</span>}
+                  </button>
+                );
+              })}
+            </div>
 
             <div className="pointer-events-auto flex items-center gap-2 bg-slate-900/95 backdrop-blur-md text-white rounded-xl shadow-xl px-3 py-2 border border-slate-700">
               <div className="flex-1 min-w-0">

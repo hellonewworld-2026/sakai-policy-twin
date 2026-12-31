@@ -77,7 +77,6 @@ export const SakaiThreeMap: React.FC = () => {
     isoLayer,
     selectedTileCoord,
     toastMessage,
-    setActiveTool,
     setIsoLayer,
   } = useSimulationStore();
 
@@ -85,8 +84,14 @@ export const SakaiThreeMap: React.FC = () => {
 
   const resetCamera = useCallback(() => {
     const controls = controlsRef.current;
+    const container = containerRef.current;
     if (!controls) return;
-    controls.setLookAt(22, 28, 28, 0, 0, 1, true);
+    const isMobile = (container?.clientWidth ?? 800) < 640;
+    if (isMobile) {
+      controls.setLookAt(26, 48, 44, 1, 0, 1, true);
+    } else {
+      controls.setLookAt(24, 38, 36, 1, 0, 1, true);
+    }
   }, []);
 
   // Initialize Three.js + Postprocessing + CameraControls once
@@ -96,13 +101,18 @@ export const SakaiThreeMap: React.FC = () => {
 
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 600;
+    const isMobile = width < 640;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x070c18);
-    scene.fog = new THREE.FogExp2(0x070c18, 0.0085);
+    scene.fog = new THREE.FogExp2(0x070c18, 0.0065);
 
-    const camera = new THREE.PerspectiveCamera(34, width / height, 0.5, 220);
-    camera.position.set(22, 28, 28);
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.5, 240);
+    if (isMobile) {
+      camera.position.set(26, 48, 44);
+    } else {
+      camera.position.set(24, 38, 36);
+    }
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
@@ -149,11 +159,11 @@ export const SakaiThreeMap: React.FC = () => {
     // CameraControls (smooth pan/zoom/rotate for mouse & touch)
     const controls = new CameraControls(camera, renderer.domElement);
     controls.minDistance = 14;
-    controls.maxDistance = 68;
+    controls.maxDistance = 85;
     controls.maxPolarAngle = Math.PI * 0.42;
     controls.minPolarAngle = 0.35;
     controls.dampingFactor = 0.08;
-    controls.setTarget(0, 0, 1, false);
+    controls.setTarget(1, 0, 1, false);
     controlsRef.current = controls;
 
     // Group holding all Sakai City 3D tiles & buildings
@@ -529,8 +539,8 @@ export const SakaiThreeMap: React.FC = () => {
         ))}
       </div>
 
-      {/* Top-Right: Smooth Camera Controls */}
-      <div className="absolute top-16 sm:top-3 right-2.5 sm:right-3 z-10 flex items-center gap-1 bg-slate-900/90 backdrop-blur border border-slate-700 rounded-xl p-1 shadow-lg">
+      {/* Top-Right: Smooth Camera Controls (below heatmap bar on mobile) */}
+      <div className="absolute top-[104px] sm:top-3 right-2.5 sm:right-3 z-10 flex items-center gap-1 bg-slate-900/90 backdrop-blur border border-slate-700 rounded-xl p-1 shadow-lg">
         <button
           type="button"
           onClick={() => controlsRef.current?.rotate(-Math.PI / 4, 0, true)}
@@ -587,29 +597,6 @@ export const SakaiThreeMap: React.FC = () => {
           選択中: <strong className="text-amber-300">{activeToolMeta?.icon} {activeToolMeta?.name}</strong>
           （ドラッグ回転・右ドラッグ移動・クリック実行）
         </div>
-      </div>
-
-      {/* Mobile Horizontal Build Tool Bar */}
-      <div className="sm:hidden absolute inset-x-2 bottom-[132px] z-10 flex items-center gap-1.5 overflow-x-auto py-1">
-        {BUILD_TOOLS.map((tool) => {
-          const active = activeTool === tool.id;
-          return (
-            <button
-              key={tool.id}
-              type="button"
-              onClick={() => setActiveTool(tool.id)}
-              className={`shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold shadow border transition ${
-                active
-                  ? 'bg-teal-600 border-teal-400 text-white'
-                  : 'bg-slate-900/90 border-slate-700 text-slate-200'
-              }`}
-            >
-              <span>{tool.icon}</span>
-              <span>{tool.shortName}</span>
-              {tool.cost > 0 && <span className="text-[10px] text-amber-300">{tool.cost}億</span>}
-            </button>
-          );
-        })}
       </div>
 
       {/* Toast Notification */}
